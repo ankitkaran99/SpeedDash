@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New Tab</title>
+<link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+<header id="topbar">
+  <div id="wxWrap">
+    <div id="weather" tabindex="0"><span id="wxIcon">…</span><span id="wxTemp"></span><span id="wxDesc"></span></div>
+    <div id="wxPop" hidden>
+      <div class="wxHead" id="wxPopLoc"></div>
+      <div class="wxHero">
+        <div class="wxHeroTemp" id="wxPopTemp"></div>
+        <div class="wxHeroIcon" id="wxPopIcon"></div>
+        <div class="wxHeroWind">
+          <svg id="wxPopArrow" class="wxArrow" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2L19 20L12 16L5 20Z" fill="currentColor"/></svg>
+          <span id="wxPopWind"></span>
+        </div>
+      </div>
+      <div class="wxHeroDesc" id="wxPopDesc"></div>
+      <div class="wxTabs">
+        <button type="button" class="wxTab active" data-tab="days">7 Days</button>
+        <button type="button" class="wxTab" data-tab="details">Details</button>
+      </div>
+      <div id="wxDays" class="wxDays"></div>
+      <div id="wxDetails" class="wxDetails" hidden></div>
+      <div class="wxFoot">Data from Open-Meteo</div>
+    </div>
+  </div>
+  <div id="locWrap">
+    <button id="locBtn" class="pill">📍 <span id="locName"></span> ▾</button>
+    <div id="locPop" hidden>
+      <input id="locQ" type="search" placeholder="Search city…" autocomplete="off">
+      <button id="locGeo" class="pill">Use my current location</button>
+      <ul id="locRes"></ul>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div id="clock"></div>
+  <button id="feedToggle" class="pill" title="Toggle feeds sidebar">📰</button>
+  <button id="settingsBtn" class="pill" title="Settings">⚙</button>
+</header>
+
+<div id="layout">
+  <main id="content">
+    <nav id="crumbs"></nav>
+    <div id="grid"></div>
+  </main>
+  <div id="resizer" title="Drag to resize"></div>
+  <aside id="sidebar">
+    <div class="sbHead">
+      <select id="feedFilter"></select>
+      <button id="feedRefresh" class="ico" title="Refresh">↻</button>
+      <button id="feedReadAll" class="ico" title="Mark all read">✓</button>
+      <button id="feedManage" class="ico" title="Manage feeds">☰</button>
+    </div>
+    <div id="feedManagePanel" hidden>
+      <form id="feedForm"><input id="feedUrl" type="text" placeholder="Feed or site URL" required><button class="pill">Add</button></form>
+      <div id="feedMsg"></div>
+      <ul id="feedList"></ul>
+    </div>
+    <div id="feedItems"></div>
+  </aside>
+</div>
+
+<div id="ctx" hidden></div>
+<input type="file" id="picker" accept="image/*" hidden>
+
+<dialog id="editor">
+  <form id="editForm">
+    <h3 id="edTitle">Edit</h3>
+    <label>Title <input id="edName" required></label>
+    <label id="edUrlRow">URL <input id="edUrl" type="url" placeholder="https://"></label>
+    <fieldset>
+      <legend>Image</legend>
+      <div id="edPreview"></div>
+      <input id="edFile" type="file" accept="image/*">
+      <input id="edImgUrl" type="url" placeholder="…or paste an image URL">
+      <label class="chk"><input id="edClear" type="checkbox"> Remove custom image</label>
+    </fieldset>
+    <div class="row"><button type="button" id="edCancel" class="pill">Cancel</button><button class="pill primary">Save</button></div>
+    <div id="edErr"></div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <form id="setForm">
+    <h3>Settings</h3>
+    <fieldset>
+      <legend>Background</legend>
+      <input id="setBgFile" type="file" accept="image/*">
+      <div class="row"><label>Colour <input id="setBgColor" type="color"></label>
+      <button type="button" id="setBgColorReset" class="pill">Reset colour</button>
+      <button type="button" id="setBgClear" class="pill">Remove image</button></div>
+      <label>Dim <input id="setDim" type="range" min="0" max="0.85" step="0.05"></label>
+    </fieldset>
+    <label>Bookmarks folder <select id="setRoot"></select></label>
+    <fieldset>
+      <legend>Dials</legend>
+      <label>Columns <input id="setCols" type="number" min="2" max="10"></label>
+      <label>Max tile width (px) <input id="setTile" type="number" min="120" max="400" step="10"></label>
+    </fieldset>
+    <label>Theme <select id="setTheme"><option value="light">Light</option><option value="dark">Dark</option><option value="auto">Match system</option></select></label>
+    <label>Temperature unit <select id="setUnits"><option value="c">°C</option><option value="f">°F</option></select></label>
+    <div class="row"><button type="button" id="setClose" class="pill primary">Done</button></div>
+  </form>
+</dialog>
+<script src="shared.js"></script>
+<script src="newtab.js"></script>
+</body>
+</html>
