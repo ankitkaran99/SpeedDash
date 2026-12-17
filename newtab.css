@@ -63,7 +63,7 @@ select option{background:var(--pop)}
 #locRes small{color:var(--mut)}
 
 #layout{flex:1;display:flex;min-height:0}
-#content{flex:1;overflow:auto;padding:18px 28px 40px;min-width:0}
+#content{flex:1;overflow:auto;padding:18px 28px 40px;min-width:200px}
 #crumbs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 #crumbs button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:pointer}
 #crumbs button:last-child{border-color:var(--acc)}
@@ -79,9 +79,22 @@ select option{background:var(--pop)}
 .tile.add{border-style:dashed;cursor:pointer}
 .tile.add .thumb{font-size:40px;color:var(--mut)}
 
+#notes{width:min(280px,45vw);flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:1px solid var(--line);min-height:0}
+body.nonotes #notes{display:none}
+.notesHead{align-items:center}
+#noteCount{color:var(--mut);font-size:12px}
+#noteAdd{padding:4px 12px}
+#noteWarn{color:var(--warn);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
+#noteList{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px}
+.note{position:relative;flex:none}
+.note textarea{display:block;width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 34px 8px 10px}
+.note textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.note button{position:absolute;top:5px;right:5px;width:24px;height:24px;background:none;border:0;border-radius:6px;cursor:pointer;color:var(--mut)}
+.note button:hover{background:var(--hover);color:var(--danger)}
+
 #resizer{width:6px;cursor:col-resize;background:var(--line);flex:none}
 #resizer:hover,#resizer.drag{background:var(--acc)}
-#sidebar{width:var(--sbw);flex:none;display:flex;flex-direction:column;background:var(--sidebar);min-width:0}
+#sidebar{flex:0 1 var(--sbw);display:flex;flex-direction:column;background:var(--sidebar);min-width:0}
 body.nosb #sidebar,body.nosb #resizer{display:none}
 .sbHead{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line)}
 #feedManagePanel{padding:10px;border-bottom:1px solid var(--line)}

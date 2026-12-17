@@ -7,6 +7,7 @@
 </head>
 <body>
 <header id="topbar">
+  <button id="notesToggle" class="pill" title="Toggle notes sidebar" aria-controls="notes">📝</button>
   <div id="wxWrap">
     <div id="weather" tabindex="0"><span id="wxIcon">…</span><span id="wxTemp"></span><span id="wxDesc"></span></div>
     <div id="wxPop" hidden>
@@ -44,6 +45,16 @@
 </header>
 
 <div id="layout">
+  <aside id="notes">
+    <div class="sbHead notesHead">
+      <strong>Notes</strong>
+      <span id="noteCount"></span>
+      <span class="spacer"></span>
+      <button id="noteAdd" class="pill">+ Add note</button>
+    </div>
+    <div id="noteWarn" role="alert" hidden></div>
+    <div id="noteList"></div>
+  </aside>
   <main id="content">
     <nav id="crumbs"></nav>
     <div id="grid"></div>

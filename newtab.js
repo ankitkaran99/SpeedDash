@@ -41,7 +41,11 @@ async function loadBlobUrls(cache, prefix, ids) {
   const need = [...new Set(ids)].filter(i => !(i in cache));
   let bl = [];
   try { bl = await DB.getMany(need.map(i => prefix + i)); } catch (e) { console.warn('IndexedDB unavailable', e); }
-  need.forEach((i, n) => cache[i] = bl[n] ? URL.createObjectURL(bl[n]) : null);
+  need.forEach((i, n) => {
+    const v = bl[n];
+    if (typeof v === 'number') cache[i] = Date.now() - v < 864e5 ? 0 : null;   // 0 = recently not found
+    else cache[i] = v ? URL.createObjectURL(v) : null;
+  });
 }
 const loadImages = ids => loadBlobUrls(imgUrl, 'img:', ids);
 async function setImage(id, blob) { await DB.set('img:' + id, blob); if (imgUrl[id]) URL.revokeObjectURL(imgUrl[id]); imgUrl[id] = URL.createObjectURL(blob); }
@@ -65,7 +69,7 @@ function fetchFav(h, pageUrl) {
     const google = () => tryGet('https://www.google.com/s2/favicons?sz=128&domain_url=' + encodeURIComponent(pageUrl));
     // private / self-hosted names are never sent to a third party
     const b = isPrivateHost(h) ? await direct() : (await google() || await direct());
-    if (!b) return null;
+    if (!b) { if (navigator.onLine) DB.set('fav:' + h, Date.now()).catch(() => {}); return null; }
     try { await DB.set('fav:' + h, b); } catch (e) {}
     return favUrl[h] = URL.createObjectURL(b);
   })();
@@ -92,9 +96,10 @@ async function migrate() {
 async function init() {
   cfg = { ...DEFAULTS, ...await S.get('cfg', {}) };
   if (cfg.bgColor === '#1b1f27') cfg.bgColor = '';   // old dark default → follow the theme
+  applyCfg();                                  // theme + layout first, avoids a light flash
   await resetRoot();
   try { await migrate(); } catch (e) { console.warn('migration skipped', e); }
-  applyCfg(); initUi(); initSidebar();
+  applyCfg(); initUi(); initSidebar(); await initNotes();
   await renderGrid();                          // first paint: top bar + dials only
   tick(); setInterval(tick, 20000);
   let gridT;   // bookmarks changed elsewhere (also notices a "Speed Dials" folder being created/renamed)
@@ -104,17 +109,29 @@ async function init() {
   }, 300); };
   ['onCreated', 'onRemoved', 'onChanged', 'onMoved'].forEach(ev => browser.bookmarks[ev].addListener(gridDirty));
   loadWeather();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); loadWeather(); } });
   loadBg();                                    // heavy, non-blocking
   if (cfg.sidebar) startFeeds();
   browser.storage.onChanged.addListener((ch, area) => {   // background refresh finished → update list
     if (area !== 'local') return;
+    if (ch.notes && !document.hasFocus()) { notes = ch.notes.newValue || []; renderNotes(); }   // edited in another tab
     let dirty = false;
+    if (ch.feeds && feedsLoaded) { feeds = ch.feeds.newValue || []; dirty = true; }
+    if (ch.read) (ch.read.newValue || []).forEach(l => readSet.add(l));
+    if (ch.cfg && !document.hasFocus()) syncCfg(ch.cfg.newValue);
     for (const k in ch) if (k.startsWith('fc:')) { feedCache[k.slice(3)] = ch[k].newValue; dirty = true; }
     if (dirty) scheduleRender();
   });
 }
+function syncCfg(next) {
+  const old = cfg; cfg = { ...DEFAULTS, ...next };
+  applyCfg();
+  if (cfg.units !== old.units || cfg.loc.lat !== old.loc.lat || cfg.loc.lon !== old.loc.lon) loadWeather();
+  if (cfg.bgCleared !== old.bgCleared) loadBg();
+  if (cfg.sidebar && !old.sidebar) startFeeds();
+}
 async function loadBg() {
-  const b = await DB.get('bg');
+  const b = await DB.get('bg').catch(() => null);   // still show the default if IndexedDB fails
   if (bgUrl && bgUrl.startsWith('blob:')) URL.revokeObjectURL(bgUrl);
   bgUrl = b ? URL.createObjectURL(b) : (cfg.bgCleared ? null : 'firefox-speed-dial-bg-color.png');
   applyCfg();
@@ -127,6 +144,8 @@ function applyCfg() {
   document.documentElement.dataset.theme = cfg.theme;
   document.body.style.backgroundImage = bgUrl ? `url("${bgUrl}")` : 'none';
   document.body.classList.toggle('nosb', !cfg.sidebar);
+  document.body.classList.toggle('nonotes', !cfg.notesOpen);
+  $('#notesToggle').setAttribute('aria-expanded', cfg.notesOpen);
   $('#locName').textContent = cfg.loc.name;
 }
 function tick() { $('#clock').textContent = new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
@@ -174,7 +193,7 @@ function tile(b) {
     const img = el('img', { decoding: 'async', onerror: letter });
     thumb.append(img);
     if (favUrl[h]) img.src = favUrl[h];
-    else if (/^https?:/.test(b.url)) fetchFav(h, b.url).then(u => u ? img.src = u : letter());
+    else if (favUrl[h] !== 0 && /^https?:/.test(b.url)) fetchFav(h, b.url).then(u => u ? img.src = u : letter());
     else letter();
   }
   const a = el('a', { className: 'tile', href: isF ? '#' : b.url, draggable: true }, thumb, el('div', { className: 'tname', textContent: b.title || host(b.url), title: b.url || b.title }));
@@ -203,7 +222,7 @@ function tile(b) {
 function showMenu(e, b) {
   const m = $('#ctx'); m.replaceChildren();
   const item = (t, fn, cls) => m.append(el('button', { textContent: t, className: cls || '', onclick: () => { m.hidden = true; fn(); } }));
-  if (b.url) item('Open in new tab', () => browser.tabs.create({ url: b.url }));
+  if (b.url) item('Open in new tab', () => browser.tabs.create({ url: b.url }).catch(() => alert('Firefox does not allow opening this address from an extension page.')));
   item('Edit…', () => openEditor(b));
   item('Change image…', () => pickImage(b));
   if (imgUrl[b.id]) item('Remove custom image', async () => { await delImage(b.id); renderGrid(); });
@@ -264,7 +283,9 @@ async function loadWeather() {
   const key = `${cfg.loc.lat},${cfg.loc.lon},${cfg.units}`, cached = await S.get('wxCache', null);
   if (cached && cached.key === key) showWx(cached);          // instant, even if stale
   const c = await refreshWeather(cfg);                       // network only when older than 15 min
-  if (c) showWx(c); else if (!cached) $('#wxDesc').textContent = 'Weather unavailable';
+  if (key !== `${cfg.loc.lat},${cfg.loc.lon},${cfg.units}`) return;   // location/unit changed meanwhile
+  if (c) showWx(c);
+  else if (!cached || cached.key !== key) { $('#wxTemp').textContent = ''; $('#wxDesc').textContent = 'Weather unavailable'; }
 }
 function showWx(c) {
   const [, icon, desc] = wxInfo(c.code), u = cfg.units.toUpperCase();
@@ -353,6 +374,11 @@ function initLocation() {
   };
 }
 
+/* Firefox MV3 lets users withhold site access; without it feed fetches are blocked by CORS.
+   Must be called directly from a click/submit, before any await. No prompt if already granted. */
+const askSiteAccess = () => browser.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
+const NO_ACCESS = 'Allow “Access your data for all websites” for SpeedDash to load feeds.';
+
 /* ---------- RSS sidebar (data comes from the background refresher; lazy-rendered) ---------- */
 let feedsLoaded = null, renderTimer = 0, saveReadTimer;
 const loadFeeds = () => feedsLoaded = feedsLoaded || (async () => {
@@ -363,8 +389,8 @@ const loadFeeds = () => feedsLoaded = feedsLoaded || (async () => {
 })();
 const startFeeds = () => loadFeeds().then(() => refreshAllFeeds({ maxAge: 30 * 60e3 }));   // normally a no-op: background keeps it fresh
 const scheduleRender = () => { clearTimeout(renderTimer); renderTimer = setTimeout(() => renderFeeds(false), 250); };
-const saveRead = () => { clearTimeout(saveReadTimer); saveReadTimer = setTimeout(() => { saveReadTimer = 0; S.set('read', [...readSet].slice(-1500)); }, 800); };
-window.addEventListener('pagehide', () => { if (saveReadTimer) { clearTimeout(saveReadTimer); saveReadTimer = 0; S.set('read', [...readSet].slice(-1500)); } });
+const saveRead = () => { clearTimeout(saveReadTimer); saveReadTimer = setTimeout(() => { saveReadTimer = 0; S.set('read', [...readSet].slice(-5000)); }, 800); };
+window.addEventListener('pagehide', () => { if (saveReadTimer) { clearTimeout(saveReadTimer); saveReadTimer = 0; S.set('read', [...readSet].slice(-5000)); } });
 
 const PAGE = 25;
 let feedRows = [], feedShown = 0, feedObs, feedSig = '', feedListSig = '';
@@ -415,14 +441,21 @@ function renderFeeds(reset) {
 function initSidebar() {
   feedObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) appendRows(PAGE); }, { root: $('#feedItems'), rootMargin: '400px' });
   $('#feedFilter').onchange = e => { feedSel = e.target.value; $('#feedItems').scrollTop = 0; renderFeeds(true); };
-  $('#feedRefresh').onclick = () => loadFeeds().then(() => refreshAllFeeds({ force: true }));
+  $('#feedRefresh').onclick = async e => {
+    const btn = e.currentTarget, access = askSiteAccess(); btn.disabled = true;   // no overlapping refreshes
+    if (!await access) { $('#feedManagePanel').hidden = false; $('#feedMsg').textContent = NO_ACCESS; btn.disabled = false; return; }
+    $('#feedMsg').textContent = '';
+    try { await loadFeeds(); await refreshAllFeeds({ force: true }); } finally { btn.disabled = false; }
+  };
   $('#feedManage').onclick = () => { const p = $('#feedManagePanel'); p.hidden = !p.hidden; };
   $('#feedReadAll').onclick = () => {
-    Object.values(feedCache).forEach(c => ((c || {}).items || []).forEach(i => readSet.add(i.link)));
+    feedRows.forEach(i => readSet.add(i.link));   // only the feed(s) currently shown
     saveRead(); renderFeeds(false);
   };
   $('#feedForm').onsubmit = async e => {
-    e.preventDefault(); const msg = $('#feedMsg'); msg.textContent = 'Checking…';
+    e.preventDefault(); const msg = $('#feedMsg'), access = askSiteAccess();
+    if (!await access) { msg.textContent = NO_ACCESS; return; }
+    msg.textContent = 'Checking…';
     let u = $('#feedUrl').value.trim(); if (!/^https?:/.test(u)) u = 'https://' + u;
     try {
       await loadFeeds();
@@ -440,10 +473,51 @@ function initSidebar() {
     e.preventDefault(); rz.setPointerCapture(e.pointerId); rz.classList.add('drag');
     let raf = 0;
     rz.onpointermove = ev => {
-      cfg.sidebarW = Math.max(220, Math.min(innerWidth * 0.7, innerWidth - ev.clientX));
+      cfg.sidebarW = Math.max(220, Math.min(innerWidth * 0.7, innerWidth - ev.clientX, innerWidth - $('#notes').offsetWidth - 300));
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; document.documentElement.style.setProperty('--sbw', cfg.sidebarW + 'px'); });
     };
-    rz.onpointerup = () => { rz.onpointermove = rz.onpointerup = null; rz.classList.remove('drag'); saveCfg(); };
+    rz.onlostpointercapture = () => { rz.onpointermove = rz.onlostpointercapture = null; rz.classList.remove('drag'); saveCfg(); };
+  };
+}
+
+/* ---------- notes sidebar ---------- */
+const MAX_NOTES = 5;
+let notes = [];
+const saveNotes = () => S.set('notes', notes);
+function renderNotes() {
+  $('#noteList').replaceChildren(...notes.map((text, i) => {
+    const box = document.createElement('div'), ta = document.createElement('textarea'), del = document.createElement('button');
+    box.className = 'note';
+    ta.value = text; ta.placeholder = 'Write a note…'; ta.setAttribute('aria-label', `Note ${i + 1}`);
+    ta.oninput = () => { notes[i] = ta.value; saveNotes(); };
+    del.type = 'button'; del.textContent = '✕'; del.title = 'Delete note';
+    del.onclick = () => {
+      if (notes[i].trim() && !confirm('Delete this note?')) return;
+      notes.splice(i, 1); saveNotes(); $('#noteWarn').hidden = true; renderNotes();
+    };
+    box.append(ta, del);
+    return box;
+  }));
+  if (!notes.length) {
+    const p = document.createElement('div');
+    p.className = 'empty'; p.textContent = 'No notes yet. Click “+ Add note” to write one.';
+    $('#noteList').append(p);
+  }
+  $('#noteCount').textContent = `${notes.length}/${MAX_NOTES}`;
+}
+async function initNotes() {
+  notes = await S.get('notes', []);
+  renderNotes();
+  $('#notesToggle').onclick = () => { cfg.notesOpen = !cfg.notesOpen; saveCfg(); applyCfg(); };
+  $('#noteAdd').onclick = () => {
+    const warn = $('#noteWarn');
+    if (notes.length >= MAX_NOTES) {
+      warn.textContent = `You can only add ${MAX_NOTES} notes. Delete one to add another.`;
+      warn.hidden = false;
+      return;
+    }
+    notes.push(''); saveNotes(); renderNotes();
+    $('#noteList .note:last-child textarea').focus();
   };
 }
 

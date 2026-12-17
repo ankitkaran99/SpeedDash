@@ -4,7 +4,7 @@ const S = {
   get: async (k, d) => { const r = await browser.storage.local.get(k); return r[k] === undefined ? d : r[k]; },
   set: (k, v) => browser.storage.local.set({ [k]: v })
 };
-const DEFAULTS = { cols: 5, tileW: 220, units: 'c', sidebar: true, sidebarW: 340, bgColor: '', bgCleared: false, theme: 'light', dim: 0.35,
+const DEFAULTS = { cols: 5, tileW: 220, units: 'c', sidebar: true, sidebarW: 340, notesOpen: true, bgColor: '', bgCleared: false, theme: 'light', dim: 0.35,
   loc: { name: 'Jaipur', sub: 'Rajasthan, IN', lat: 26.9124, lon: 75.7873 } };
 const STALE = 12 * 60e3;
 const host = u => { try { return new URL(u).hostname; } catch (e) { return u; } };
@@ -121,7 +121,7 @@ async function refreshAllFeeds({ force = false, maxAge = STALE } = {}) {
       try { val = { t: Date.now(), items: (await fetchFeed(f.url, ctl.signal)).items }; }
       catch (e) { val = { items: [], ...old, t: Date.now(), err: String(e.message || e) }; }
       clearTimeout(to);
-      await S.set('fc:' + f.url, val);
+      if ((await S.get('feeds', [])).some(x => x.url === f.url)) await S.set('fc:' + f.url, val);   // skip feeds removed meanwhile
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, due.length) }, worker));

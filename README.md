@@ -33,6 +33,9 @@ A fast, customizable Firefox **Manifest V3** new tab extension with a bookmarks-
   - Automatic RSS/Atom feed discovery from website URLs.
   - Feed filter dropdown, read/unread tracking, mark-all-read, lazy scrolling, and background refreshes every 15 minutes.
 
+- **Notes Sidebar**
+  - Toggleable left sidebar with up to 5 plain-text notes, saved locally as you type.
+
 - **Themes & Customization**
   - **Light**, **Dark**, and **Match system** themes.
   - Includes a default background image, or customize with your own background image, solid color, and dim overlay slider.

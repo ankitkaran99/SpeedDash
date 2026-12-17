@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SpeedDash",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Speed dial new tab backed by bookmarks, with weather top bar and a resizable RSS sidebar.",
   "icons": {
     "48": "icon.svg",
